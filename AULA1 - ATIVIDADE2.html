@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Game: A Analogia dos Recipientes</title>
+    <style>
+        :root {
+            --inteiro: #ffcc00;
+            --real: #3498db;
+            --string: #2ecc71;
+            --bg: #f4f7f6;
+        }
+
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--bg); display: flex; flex-direction: column; align-items: center; margin: 0; overflow-x: hidden; }
+        
+        #game-container { max-width: 800px; width: 90%; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); margin-top: 30px; text-align: center; position: relative; }
+
+        /* Barra de Progresso */
+        .progress-container { width: 100%; background: #eee; height: 10px; border-radius: 5px; margin-bottom: 20px; overflow: hidden; }
+        #progress-bar { width: 0%; height: 100%; background: #6c5ce7; transition: width 0.3s ease; }
+
+        /* HUD */
+        .hud { display: flex; justify-content: space-between; margin-bottom: 20px; font-weight: bold; color: #555; }
+
+        /* Área do Produto */
+        #product-display { min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; border: 2px dashed #ccc; border-radius: 15px; margin-bottom: 30px; padding: 20px; transition: transform 0.2s; }
+        .product-img { font-size: 80px; margin-bottom: 10px; }
+        .product-value { font-size: 24px; font-weight: bold; color: #2d3436; }
+
+        /* Botões/Recipientes */
+        .bins-container { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 15px; }
+        .bin-btn { border: none; padding: 20px 10px; border-radius: 12px; cursor: pointer; color: white; font-weight: bold; font-size: 16px; transition: all 0.2s; position: relative; }
+        .bin-btn:hover { transform: translateY(-5px); filter: brightness(1.1); }
+        .bin-btn:active { transform: scale(0.95); }
+        .bin-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        .btn-int { background-color: var(--inteiro); color: #444; }
+        .btn-float { background-color: var(--real); }
+        .btn-string { background-color: var(--string); }
+
+        /* Feedback */
+        #feedback { margin-top: 20px; min-height: 24px; font-weight: bold; font-size: 18px; }
+        .correct { color: #2ecc71; }
+        .wrong { color: #e74c3c; }
+
+        /* Tela Final */
+        #end-screen { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: white; border-radius: 20px; flex-direction: column; align-items: center; justify-content: center; z-index: 10; }
+        .restart-btn { background: #6c5ce7; color: white; border: none; padding: 15px 30px; border-radius: 10px; cursor: pointer; font-size: 18px; margin-top: 20px; }
+
+        /* Overlay para bloquear cliques */
+        #lock-overlay { display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 5; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="lock-overlay"></div>
+    
+    <div class="progress-container">
+        <div id="progress-bar"></div>
+    </div>
+
+    <div class="hud">
+        <span>Acertos: <span id="score">0</span></span>
+        <span>Item: <span id="current-item-num">1</span>/10</span>
+    </div>
+
+    <div id="product-display">
+        <div class="product-img" id="p-icon">🛒</div>
+        <div class="product-value" id="p-value">Carregando...</div>
+        <p id="p-desc" style="color: #888; font-size: 0.9em;"></p>
+    </div>
+
+    <div class="bins-container">
+        <button class="bin-btn btn-int" onclick="checkAnswer('int')">📦 INTEIRO<br><small>(Unidades)</small></button>
+        <button class="bin-btn btn-float" onclick="checkAnswer('float')">🥤 REAL<br><small>(Frações/Peso)</small></button>
+        <button class="bin-btn btn-string" onclick="checkAnswer('string')">🏷️ STRING<br><small>(Nomes/Textos)</small></button>
+    </div>
+
+    <div id="feedback"></div>
+
+    <div id="end-screen">
+        <h2 id="final-msg">Incrível!</h2>
+        <p>Você classificou todos os itens com sucesso.</p>
+        <p style="font-size: 2em; font-weight: bold;">Score: <span id="final-score">0</span>/10</p>
+        <button class="restart-btn" onclick="resetGame()">Jogar Novamente</button>
+    </div>
+</div>
+
+<script>
+    const items = [
+        { icon: "🍎", value: "3", type: "int", desc: "Unidades de maçãs." },
+        { icon: "🥛", value: "1.5", type: "float", desc: "Litros de leite" },
+        { icon: "🥖", value: "'Pão Francês'", type: "string", desc: "Nome do produto" },
+        { icon: "🥩", value: "0.750", type: "float", desc: "Kg de carne" },
+        { icon: "🥚", value: "12", type: "int", desc: "Unidades de ovos" },
+        { icon: "🧼", value: "'Sabão LimpaTudo'", type: "string", desc: "Marca" },
+        { icon: "🍫", value: "5,56", type: "float", desc: "Valor unidade" },
+        { icon: "🍯", value: "0.45", type: "float", desc: "Peso do mel" },
+        { icon: "🥤", value: "'Coca-Cola'", type: "string", desc: "Marca" },
+        { icon: "🍪", value: "2", type: "int", desc: "Unidades de biscoitos" }
+    ];
+
+    let currentQuestion = 0;
+    let score = 0;
+    let pool = [];
+
+    function initGame() {
+        pool = [...items].sort(() => Math.random() - 0.5); // Sorteio Inteligente
+        currentQuestion = 0;
+        score = 0;
+        updateUI();
+        document.getElementById('end-screen').style.display = 'none';
+    }
+
+    function updateUI() {
+        const item = pool[currentQuestion];
+        document.getElementById('p-icon').innerText = item.icon;
+        document.getElementById('p-value').innerText = item.value;
+        document.getElementById('p-desc').innerText = item.desc;
+        document.getElementById('score').innerText = score;
+        document.getElementById('current-item-num').innerText = currentQuestion + 1;
+        document.getElementById('progress-bar').style.width = (currentQuestion / 10) * 100 + "%";
+        document.getElementById('feedback').innerText = "";
+    }
+
+    function checkAnswer(choice) {
+        const correctType = pool[currentQuestion].type;
+        const feedbackEl = document.getElementById('feedback');
+        const lock = document.getElementById('lock-overlay');
+        
+        lock.style.display = 'block'; // Bloqueio de cliques
+
+        if (choice === correctType) {
+            score++;
+            feedbackEl.innerText = "✅ Correto! Recipiente adequado.";
+            feedbackEl.className = "correct";
+        } else {
+            feedbackEl.innerText = `❌ Ops! Isso seria uma ${correctType.toUpperCase()}.`;
+            feedbackEl.className = "wrong";
+        }
+
+        setTimeout(() => {
+            currentQuestion++;
+            if (currentQuestion < 10) {
+                updateUI();
+                lock.style.display = 'none';
+            } else {
+                showEndScreen();
+            }
+        }, 1500); // Feedback dinâmico dura 1.5s
+    }
+
+    function showEndScreen() {
+        document.getElementById('end-screen').style.display = 'flex';
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('progress-bar').style.width = "100%";
+        
+        const msg = document.getElementById('final-msg');
+        if(score > 7) msg.innerText = "🚀 Mestre do Estoque!";
+        else if(score > 4) msg.innerText = "👍 Muito bom!";
+        else msg.innerText = "📚 Vamos revisar?";
+    }
+
+    function resetGame() {
+        initGame();
+        document.getElementById('lock-overlay').style.display = 'none';
+    }
+
+    initGame();
+</script>
+
+</body>
+</html>
